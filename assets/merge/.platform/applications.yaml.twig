@@ -1,13 +1,22 @@
 {% if deployment == "platform.sh" %}
 {% if op.new_file == true %}
+{% set varnish = routing.cache|default('none') == 'varnish' %}
 drupal:
   type: 'php:{{ runtime.php_version }}'
 
-  # Upsun Medium plan default (ICMS-694).
+{% if varnish %}
+  # Upsun Medium plan (routing.cache: varnish), see ICMS docs/upsun-sizing.md
   size: S
   resources:
       base_memory: 512
       memory_ratio: 512
+{% else %}
+  # Upsun Small plan, see ICMS docs/upsun-sizing.md
+  size: XS
+  resources:
+      base_memory: 128
+      memory_ratio: 512
+{% endif %}
 
   variables:
       env:
@@ -30,9 +39,9 @@ drupal:
           - imagick
           - imap
           - xsl
-      # Sized from measured ICMS request memory (ICMS-694).
+      # Sized from measured ICMS request memory, see ICMS docs/upsun-sizing.md
       sizing_hints:
-          request_memory: 100
+          request_memory: {{ varnish ? 100 : 70 }}
 
   relationships:
       database: 'db:mysql'
@@ -156,11 +165,19 @@ drupal:
 frontend:
   type: 'nodejs:{{ runtime.node_version }}'
 
-  # Upsun Medium plan default (ICMS-694).
+{% if varnish %}
+  # Upsun Medium plan (routing.cache: varnish), see ICMS docs/upsun-sizing.md
   size: S
   resources:
     base_memory: 256
     memory_ratio: 384
+{% else %}
+  # Upsun Small plan, see ICMS docs/upsun-sizing.md
+  size: XS
+  resources:
+    base_memory: 256
+    memory_ratio: 512
+{% endif %}
 
   variables:
     env:

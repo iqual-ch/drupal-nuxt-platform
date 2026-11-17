@@ -3,8 +3,13 @@
 db:
     type: 'mariadb:{{ runtime.db_version }}'
     disk: 2048
-    # Upsun Medium plan default (ICMS-694).
+{% if routing.cache|default('none') == 'varnish' %}
+    # Upsun Medium plan (routing.cache: varnish), see ICMS docs/upsun-sizing.md
     size: L
+{% else %}
+    # Upsun Small plan, see ICMS docs/upsun-sizing.md
+    size: S
+{% endif %}
 {% else %}
 db:
     type: 'mariadb:{{ runtime.db_version }}'
