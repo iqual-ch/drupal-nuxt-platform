@@ -85,8 +85,9 @@ drupal:
       flavor: composer
 
   # The hooks executed at various points in the lifecycle of the application.
-  # Both scripts are managed by iqual/drupal-nuxt-platform (scripts/).
+  # The scripts are managed by iqual/drupal-nuxt-platform (scripts/).
   hooks:
+      build: 'bash scripts/build.sh'
       deploy: 'bash scripts/deploy.sh'
       post_deploy: 'bash scripts/post-deploy.sh'
 
@@ -130,6 +131,8 @@ drupal:
                   ^/sites/sites\.php$:
                       scripts: false
                   '^/sites/[^/]+/settings.*?\.php$':
+                      scripts: false
+                  ^/core/install\.php:
                       scripts: false
 
           # The files directory has its own special configuration rules.
