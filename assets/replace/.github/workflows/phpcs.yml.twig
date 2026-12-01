@@ -61,6 +61,16 @@ jobs:
           -q \
           ${REPO_CODE} \
           | cs2pr --graceful-warnings
-
-{% endverbatim -%}
+{% endverbatim %}{% if (workflows.phpstan is defined) ? workflows.phpstan : monorepo %}{% verbatim %}
+    # Same check as `make drupal-analysis`: on in the ICMS monorepo, opt-in
+    # (`workflows.phpstan: true`) in client projects. Needs the Composer
+    # dependencies (Drupal core for phpstan-drupal), but no site. Runs also
+    # when PHPCS failed, so that one run shows both results.
+    - name: "Run PHPStan"
+      if: ${{ !cancelled() }}
+      shell: bash
+      working-directory: ./drupal
+      run: |
+        phpstan analyse --no-progress --error-format=github --memory-limit=1G ${REPO_CODE}
+{% endverbatim %}{% endif %}{% verbatim %}{% endverbatim -%}
 {% endif %}
