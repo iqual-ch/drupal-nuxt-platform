@@ -2,34 +2,22 @@
 {%- verbatim -%}
 name: Scaffold check
 
-# The generated files (Makefile, .ddev/, .github/, .platform/, QA configs) must
-# match the drupal-nuxt-platform templates: `make scaffold` must leave no diff.
-# Runs on pull requests that touch the templates or a generated file, and by
-# hand: `gh workflow run scaffold-check.yml --ref <branch>`. No DDEV, no site:
-# Composer on the runner (the scaffold plugin is a dev dependency).
+# The generated files (Makefile, .ddev/, .github/, .platform/, QA and editor
+# configs) must match the drupal-nuxt-platform templates: `make scaffold` must
+# leave no diff. Runs on every pull request (no path filter: the generated
+# files are spread across the repository, and the check takes about a minute),
+# on main, and by hand: `gh workflow run scaffold-check.yml --ref <branch>`.
+# No DDEV, no site: Composer on the runner (the scaffold plugin is a dev
+# dependency).
 on:
   workflow_dispatch:
   pull_request:
-    types: [opened, reopened, ready_for_review, synchronize]
-    paths:
-      - 'drupal/packages/drupal-nuxt-platform/**'
-      - 'drupal/composer.json'
-      - 'drupal/composer.lock'
-      - 'Makefile'
-      - '.ddev/**'
-      - '.github/**'
-      - '.platform/**'
-      - '.vscode/**'
-      - 'drupal/drush/**'
-      - 'drupal/scripts/**'
-      - 'drupal/docroot/sites/default/**'
-      - 'drupal/phpcs.xml.dist'
-      - 'drupal/phpstan.neon'
-      - 'drupal/phpunit.xml.dist'
-      - 'frontend/eslint.config.mjs'
-      - 'frontend/tsconfig.json'
-      - 'frontend/vitest.config.mts'
-      - 'playwright-vrt.config.json'
+    types: [opened, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
 
 concurrency:
   group: ci-scaffold-check-${{ github.ref }}
