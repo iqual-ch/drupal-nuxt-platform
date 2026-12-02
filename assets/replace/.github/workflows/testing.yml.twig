@@ -81,8 +81,8 @@ jobs:
 {% endverbatim %}{% if monorepo %}{% verbatim %}    # Bundles are never installed on main, so the suite's bundle tests need a
     # fresh site per bundle (see the phpunit-bundle-tests job). To keep PRs
     # fast, only the bundles a PR touches are tested; a change to the suite
-    # itself (or to this workflow) tests all of them. `workflow_dispatch` can
-    # force "all" or a list.
+    # itself, to this workflow or to the Composer lock file (a dependency
+    # update) tests all of them. `workflow_dispatch` can force "all" or a list.
     - name: Detect ICMS bundles touched by this pull request
       id: bundles
       shell: bash
@@ -99,7 +99,7 @@ jobs:
           SELECTED=$(echo "$REQUESTED" | tr ',' '\n' | tr -d ' ')
         elif [ -n "$PR_NUMBER" ]; then
           CHANGED_FILES=$(gh api "repos/${{ github.repository }}/pulls/${PR_NUMBER}/files" --paginate --jq '.[].filename')
-          if echo "$CHANGED_FILES" | grep -qE '^(drupal/packages/icms-test-suite/|\.github/workflows/testing\.yml$)'; then
+          if echo "$CHANGED_FILES" | grep -qE '^(drupal/packages/icms-test-suite/|drupal/composer\.lock$|\.github/workflows/testing\.yml$)'; then
             SELECTED="$ALL_BUNDLES"
           else
             SELECTED=$(echo "$CHANGED_FILES" | sed -nE 's#^drupal/packages/icms_bundle_([a-z0-9]+)(_logic|_content)?/.*#\1#p; s#^frontend/packages/nuxt-icms-([a-z0-9]+)/.*#\1#p' | sort -u)
