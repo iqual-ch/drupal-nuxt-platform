@@ -178,6 +178,7 @@ jobs:
         site_install: true
 
     - name: Install the bundle with its demo content
+      id: bundle
       shell: bash
       run: |
         make bundle-${{ matrix.bundle }} DEFAULT_CONTENT=true
@@ -186,6 +187,14 @@ jobs:
       shell: bash
       run: |
         make drupal-test-db PHPUNIT_FLAGS="--group=icms_bundle_${{ matrix.bundle }} --log-junit TEST-phpunit.xml"
+
+    # Inside DDEV `nuxt prepare` downloads the schema from this site, so the
+    # bundle's GraphQL documents are validated against the bundle's types.
+    - name: Typecheck the frontend with the bundle
+      if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
+      shell: bash
+      run: |
+        ddev bun run typecheck
 
     - name: Publish Test Report
       uses: mikepenz/action-junit-report@v6
