@@ -396,13 +396,6 @@ scaffold: ## Re-apply project scaffolding
 	@echo -e " $(MSG_INFO) Applying project scaffolding"
 	ddev composer project:scaffold
 
-## Services
-service-elasticsearch: ## Install DDEV Elasticsearch service
-	@echo -e " $(MSG_INFO) Installing DDEV Elasticsearch service"
-	ddev composer config extra.project-scaffold.runtime --json '{"elasticsearch_version": 8}' --merge
-	ddev composer project:scaffold
-	ddev restart
-
 ## Tooling
 tool-chrome: ## Install DDEV Chrome extension
 	@if [ "$(REMOVE)" = "true" ]; then

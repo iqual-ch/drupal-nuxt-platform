@@ -24,7 +24,6 @@ ddev composer project:init      # re-ask all questions, then apply
 | `runtime.php_version` | yes* | `8.3` | PHP version (DDEV, Upsun, CI). |
 | `runtime.db_version` | yes* | `10.11` | MariaDB version (DDEV, Upsun). |
 | `runtime.node_version` | no | `22` | Node.js version of the Upsun frontend app. |
-| `runtime.elasticsearch_version` | no | `null` | Set to `8` to enable the local Elasticsearch service (or run `make service-elasticsearch`). |
 | `runtime.memcached` | no | `true` | Enables the local memcached service. |
 | `runtime.php_memory_limit` | no | `512M` | Local PHP memory limit. |
 | `runtime.php_upload_limit` | no | `100M` | Local PHP upload/post size limit. |

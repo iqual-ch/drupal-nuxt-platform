@@ -32,7 +32,6 @@
                 "php_version": 8.3,
                 "db_version": 10.11,
                 "node_version": 22,
-                "elasticsearch_version": null,
                 "memcached": true
             },
             "workflows": {
