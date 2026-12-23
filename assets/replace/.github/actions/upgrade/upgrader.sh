@@ -245,7 +245,13 @@ for operation in "${OPERATIONS[@]}"; do
       rsh composer bump "${OPTIONS_ARRAY[@]}" "${DATA_ARRAY[@]}" -n -d "${APP_ROOT}"
       ;;
     "bun:update")
-      rsh bun update "${OPTIONS_ARRAY[@]}" --cwd "${RSH_ROOT}/${FRONTEND_ROOT}" "${DATA_ARRAY[@]}"
+      # The install's "nuxt prepare" downloads the GraphQL schema, as in "make frontend-update".
+      rsh env NUXT_GRAPHQL_DOWNLOAD_SCHEMA=true bun update "${OPTIONS_ARRAY[@]}" --cwd "${RSH_ROOT}/${FRONTEND_ROOT}" "${DATA_ARRAY[@]}"
+      ;;
+    "frontend:schema")
+      # Runs on the host, which needs DDEV: the make target runs the download in DDEV itself.
+      echo "make frontend-schema"
+      make frontend-schema
       ;;
     "config")
       if [[ "${KEY}" =~ "extra."* ]] || [[ "${KEY}" =~ "repositories."* ]]; then
