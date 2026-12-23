@@ -369,12 +369,16 @@ drupal-updb: ## Run the Drupal database updates
 
 frontend-update: ## Update frontend
 	@echo -e " $(MSG_INFO) Updating Frontend"
-	ddev bun update
-{% if not monorepo %}	if [ "$(STABILITY)" = "rc" ]; then
+	# The install's "nuxt prepare" downloads the GraphQL schema from the local Drupal
+	# backend: the updated documents are validated against the updated schema, and
+	# frontend/schema.graphql is committed up to date.
+{% if not monorepo %}	# Release candidates first, so that the first validation already checks their documents.
+	if [ "$(STABILITY)" = "rc" ]; then
 		echo -e " $(MSG_INFO) Updating @iqual packages to release candidates"
-		ddev bun run ./node_modules/@iqual/nuxt-icms/scripts/update-icms.ts rc
+		ddev exec --dir /var/www/html/frontend env NUXT_GRAPHQL_DOWNLOAD_SCHEMA=true bun run ./node_modules/@iqual/nuxt-icms/scripts/update-icms.ts rc
 	fi
-{% endif %}	$(MAKE) frontend-build
+{% endif %}	ddev exec --dir /var/www/html/frontend env NUXT_GRAPHQL_DOWNLOAD_SCHEMA=true bun update
+	$(MAKE) frontend-build
 
 upgrade: ## Upgrade project
 	@echo -e " $(MSG_INFO) Upgrading project"

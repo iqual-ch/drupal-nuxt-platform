@@ -60,3 +60,14 @@ Notable variables:
 * `workflows.*` — feature flags for the shipped CI/CD workflows.
 * `ai.*` — feature flags for AI assistant integration (`AGENTS.md`, Claude, Copilot).
 * `deployment` / `platformsh_config.*` / `drupal_spot` — hosting integration (Platform.sh/Upsun).
+
+## Upgrade payloads
+
+`make upgrade` and the `upgrade.yml` workflow run a JSON payload (`{"operations": [{"action": …}, …]}`) with [`upgrader.sh`](./assets/replace/.github/actions/upgrade/upgrader.sh); its `case` statement lists the actions.
+
+A payload that changes Drupal's GraphQL schema (updated packages, `updatedb`) has to leave `frontend/schema.graphql` up to date, or the "Build Drupal" check of `testing.yml` fails on the stale schema:
+
+* `bun:update` after `updatedb` downloads the schema in its install, as `make update` does: the updated documents are validated against the updated schema.
+* A payload without `bun:update` needs `{"action": "frontend:schema"}` after `updatedb` and before `commit`. It runs `make frontend-schema` on the host.
+
+Both stop the run when a frontend GraphQL document no longer validates against the new schema. `make upgrade` runs a copy of `upgrader.sh` taken before the payload's Composer steps, so a project needs a platform version with these actions when the run starts: an older script logs "Unsupported action: frontend:schema", skips it and still commits. For such projects, update the platform first (`make update` or a separate run) or regenerate the schema in a follow-up run.
