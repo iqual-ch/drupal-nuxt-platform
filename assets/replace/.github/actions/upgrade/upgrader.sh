@@ -323,8 +323,8 @@ for operation in "${OPERATIONS[@]}"; do
       ;;
     "icms:update")
       # "make" puts the value into a shell command.
-      if [[ ${#DATA_ARRAY[@]} -ne 1 || ! "${DATA_ARRAY[0]}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
-        echo "The action \"icms:update\" needs exactly one ICMS version as data (e.g. \"1.7.4\"). Aborting."
+      if [[ ${#DATA_ARRAY[@]} -ne 1 || ! "${DATA_ARRAY[0]}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]]; then
+        echo "The action \"icms:update\" needs exactly one ICMS version as data (e.g. \"1.7.4\" or \"1.8.0-rc.1\"). Aborting."
         exit 1
       fi
       log_cmd make update-icms VERSION="${DATA_ARRAY[0]}" COMPOSER_FLAGS=-n DRUSH_FLAGS=-y

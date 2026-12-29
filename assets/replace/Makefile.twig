@@ -344,7 +344,7 @@ STABILITY?=stable
 	$(MAKE) drupal-update
 	$(MAKE) frontend-update
 
-{% if not monorepo %}update-icms: ## Update only the ICMS packages of both stacks (VERSION=X.Y.Z, so far only patch releases of the installed minor)
+{% if not monorepo %}update-icms: ## Update ICMS to an exact release on both stacks (VERSION=X.Y.Z or X.Y.Z-rc.N, same or next minor)
 	@COMPOSER_FLAGS="$(COMPOSER_FLAGS)" DRUSH_FLAGS="$(DRUSH_FLAGS)" ddev update-icms "$(VERSION)"
 
 {% endif %}drupal-update: ## Update Drupal

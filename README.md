@@ -63,7 +63,7 @@ Notable variables:
 
 ## Upgrade payloads
 
-`make upgrade` and the `upgrade.yml` workflow run a JSON payload with [`upgrader.sh`](./assets/replace/.github/actions/upgrade/upgrader.sh), which lists the supported actions at the top. This one updates only the ICMS packages of both stacks to one patch release:
+`make upgrade` and the `upgrade.yml` workflow run a JSON payload with [`upgrader.sh`](./assets/replace/.github/actions/upgrade/upgrader.sh), which lists the supported actions at the top. This one updates ICMS to one exact release on both stacks:
 
 ```json
 {
@@ -78,7 +78,12 @@ Notable variables:
 * **Guards** skip an operation unless they match: `match` (package in `composer.json`), `matchLock` (package in `composer.lock`), `matchName` (project name), `matchExtension` (extension in the exported config). Each has an `…Inverse` counterpart.
 * **Validation:** a malformed payload or an unsupported action, even behind a guard, fails the run before the first operation. An operation that fails stops the run, except `phpcbf` and `commit`.
 * **`patch-*`** actions fail without `szeidler/composer-patches-cli`. Only `patch-remove-all` warns and continues, so that one payload can remove all patches of a package across the fleet.
-* **`icms:update`** runs `make update-icms VERSION=X.Y.Z`: all ICMS packages move to exactly that release, others only as far as it requires, followed by the database updates, the config export and the GraphQL schema. Only patch releases of the installed minor are supported so far: another minor or major needs `make update`, a release candidate `make update STABILITY=rc`. Those and a downgrade of `iqual/icms_core` fail the run before anything is changed.
+* **`icms:update`** runs `make update-icms VERSION=…`: all ICMS packages of both stacks move to exactly that release, others change only where it requires it, followed by the database updates, the config export and the GraphQL schema.
+  * **Versions:** `X.Y.Z` or `X.Y.Z-rc.N`, of the installed or the next minor. A skipped minor, another major, a downgrade (a candidate is older than its release) and a version Composer does not find stop the run before anything is changed. A `~X.Y.Z` constraint has to be widened by hand before a release of the next minor.
+  * **Minor:** Drupal core and many contrib packages move too. The manual steps of `UPGRADE-X.Y.md` are not part of the action. Those needed before the update belong in operations before it, or in the project beforehand.
+  * **Release candidate:** the caret and tilde constraints of the ICMS packages in `composer.json` are raised to `X.Y.Z` with their operator kept, so that a later update cannot go back to the previous release. On a patch candidate, move on with `make update-icms VERSION=…` and not with `make update` until the release exists: a plain update can move Drupal to a candidate of the next minor while the frontend stays.
+  * **After a stop before the database updates** (e.g. a patch does not apply), restore `drupal/composer.json` and `drupal/composer.lock` with git, run `ddev composer install` and check `git status` for files the scaffold wrote.
+  * **After a stop in the frontend part** (e.g. a GraphQL document of the project does not fit the new schema), the Drupal part is done but nothing is committed. Fix the cause and run the same command again.
 * **`updatedb`** and **`pm:enable`** run through `ddev drush-en`, like the database updates of `make update`.
 * **The workflow** takes the payload as raw JSON. JSON escaped for a double-quoted bash string works too. Its `require`, `remove`, `enable` and `uninstall` inputs each run that operation, with the input as one argument (e.g. `vendor/package:1.1.2 as 1.2`). After `enable` and `uninstall`, `config:export` and `frontend:schema` follow; a payload runs exactly as given. Several packages need a payload with a `data` array.
 
