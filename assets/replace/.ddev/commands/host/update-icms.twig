@@ -75,7 +75,8 @@ update_icms() {
 
   echo -e " $MSG_INFO Updating the frontend ICMS packages to $VERSION"
   # "--force" reinstalls the packages: a changed ICMS patch does not apply on a patched copy.
-  ddev exec --dir /var/www/html/frontend env NUXT_GRAPHQL_DOWNLOAD_SCHEMA=true bun update --force $FRONTEND_PACKAGES
+  # "CONTINUOUS_INTEGRATION" makes patch-package fail on a patch that does not apply.
+  ddev exec --dir /var/www/html/frontend env CONTINUOUS_INTEGRATION=true NUXT_GRAPHQL_DOWNLOAD_SCHEMA=true bun update --force $FRONTEND_PACKAGES
   make frontend-build
   echo -e " $MSG_SUCCESS ICMS is updated to $VERSION"
 }

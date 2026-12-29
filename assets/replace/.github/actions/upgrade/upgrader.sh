@@ -18,7 +18,10 @@ SUPPORTED_ACTIONS=(
   require
   update
   bump
+  bun:add
+  bun:remove
   bun:update
+  frontend:patch-remove
   frontend:schema
   icms:update
   config
@@ -74,6 +77,12 @@ fi
 
 PAYLOAD_ERRORS=$(jq -r --arg supported "${SUPPORTED_ACTIONS[*]}" '
   ($supported | split(" ")) as $actions
+  | "(@[A-Za-z0-9._~-]+/)?[A-Za-z0-9_~][A-Za-z0-9._~-]*" as $name
+  | {
+      "bun:add": {format: "\\A\($name)(@[^\\s]+)?\\z", text: "package names, each with or without a version"},
+      "bun:remove": {format: "\\A\($name)\\z", text: "package names without a version"},
+      "frontend:patch-remove": {format: "\\A\($name)\\z", text: "package names without a version"}
+    } as $formats
   | if (type != "object") or (.operations | type != "array") then
       "The payload is not an object with an \"operations\" array."
     else
@@ -81,6 +90,10 @@ PAYLOAD_ERRORS=$(jq -r --arg supported "${SUPPORTED_ACTIONS[*]}" '
       | if type != "object" then "\($operation) is not an object."
         elif (.action | type) != "string" then "\($operation) has no \"action\" string."
         elif (.action | IN($actions[]) | not) then "\($operation) has an unsupported action: \(.action)"
+        elif ([.matchFrontend, .matchFrontendInverse] | map(select(. != null)) | all(type == "string" and test("\\A\($name)\\z")) | not) then
+          "\($operation) has a \"matchFrontend\" guard that is no package name."
+        elif $formats[.action] as $format | $format and ([.data] | flatten(1) | length > 0 and all(type == "string" and test($format.format)) | not) then
+          "\($operation) (\(.action)) needs \($formats[.action].text) as data."
         else empty end
     end
 ' <<<"$JSON_INPUT")
@@ -136,6 +149,13 @@ function rsh {
   fi
 }
 
+# "CONTINUOUS_INTEGRATION" makes patch-package fail on a patch that does not apply.
+# Unlike "CI", it leaves "nuxt prepare" as it is: it still writes the route aliases
+# into the Drupal config. The schema download is forced, as in "make frontend-update".
+function rsh_bun {
+  rsh env CONTINUOUS_INTEGRATION=true NUXT_GRAPHQL_DOWNLOAD_SCHEMA=true bun "$1" --cwd "${RSH_ROOT}/${FRONTEND_ROOT}" "${@:2}"
+}
+
 # "drush-en" is a DDEV command that keeps translations out of the base config.
 function rsh_drush_en {
   if [[ "$RSH" == "ddev" ]]; then
@@ -174,6 +194,17 @@ function name_matches {
   [ -n "${RESULT}" ]
 }
 
+# Check if the string is a dependency in the package.json of the frontend.
+function frontend_package_required {
+  local STATUS=0
+  jq -e --arg name "$1" '.dependencies + .devDependencies | has($name)' "${FRONTEND_ROOT}/package.json" >/dev/null || STATUS=$?
+  if [ "${STATUS}" -gt 1 ]; then
+    echo "Failed to read the dependencies in ${FRONTEND_ROOT}/package.json. Aborting."
+    exit 1
+  fi
+  return "${STATUS}"
+}
+
 # Check if the the string is an installed drupal extension.
 function drupal_extension_installed {
   EXTENSION_VALUE=$1
@@ -210,6 +241,8 @@ for operation in "${OPERATIONS[@]}"; do
   MATCH_LOCK_INVERSE=$(echo "${operation}" | jq -r '.matchLockInverse // ""')
   MATCH_NAME=$(echo "${operation}" | jq -r '.matchName // ""')
   MATCH_NAME_INVERSE=$(echo "${operation}" | jq -r '.matchNameInverse // ""')
+  MATCH_FRONTEND=$(echo "${operation}" | jq -r '.matchFrontend // ""')
+  MATCH_FRONTEND_INVERSE=$(echo "${operation}" | jq -r '.matchFrontendInverse // ""')
   MATCH_EXTENSION=$(echo "${operation}" | jq -r '.matchExtension // ""')
   MATCH_EXTENSION_INVERSE=$(echo "${operation}" | jq -r '.matchExtensionInverse // ""')
 
@@ -250,6 +283,18 @@ for operation in "${OPERATIONS[@]}"; do
   # Check if operation doesn't match composer project name.
   if [ -n "${MATCH_NAME_INVERSE}" ] && name_matches "${MATCH_NAME_INVERSE}"; then
     echo "Matched \"${MATCH_NAME_INVERSE}\" name in composer.json. Skipping operation."
+    continue
+  fi
+
+  # Check if operation matches the frontend dependencies.
+  if [ -n "${MATCH_FRONTEND}" ] && ! frontend_package_required "${MATCH_FRONTEND}"; then
+    echo "Didn't match \"${MATCH_FRONTEND}\" in package.json. Skipping operation."
+    continue
+  fi
+
+  # Check if operation doesn't match the frontend dependencies.
+  if [ -n "${MATCH_FRONTEND_INVERSE}" ] && frontend_package_required "${MATCH_FRONTEND_INVERSE}"; then
+    echo "Matched \"${MATCH_FRONTEND_INVERSE}\" in package.json. Skipping operation."
     continue
   fi
 
@@ -312,9 +357,33 @@ for operation in "${OPERATIONS[@]}"; do
     "bump")
       rsh composer bump "${OPTIONS_ARRAY[@]}" "${DATA_ARRAY[@]}" -n -d "${APP_ROOT}"
       ;;
+    "bun:add")
+      rsh_bun add "${OPTIONS_ARRAY[@]}" "${DATA_ARRAY[@]}"
+      ;;
+    "bun:remove")
+      rsh_bun remove "${OPTIONS_ARRAY[@]}" "${DATA_ARRAY[@]}"
+      ;;
     "bun:update")
-      # The install's "nuxt prepare" downloads the GraphQL schema, as in "make frontend-update".
-      rsh env NUXT_GRAPHQL_DOWNLOAD_SCHEMA=true bun update "${OPTIONS_ARRAY[@]}" --cwd "${RSH_ROOT}/${FRONTEND_ROOT}" "${DATA_ARRAY[@]}"
+      rsh_bun update "${OPTIONS_ARRAY[@]}" "${DATA_ARRAY[@]}"
+      ;;
+    "frontend:patch-remove")
+      PATCH_FILES=()
+      for PACKAGE in "${DATA_ARRAY[@]}"; do
+        # The digit keeps patches of nested packages ("name++nested+1.2.3.patch").
+        for FILE in "${FRONTEND_ROOT}/patches/${PACKAGE/\//+}+"[0-9]*.patch; do
+          if [ -f "${FILE}" ]; then
+            PATCH_FILES+=("${FILE}")
+          fi
+        done
+      done
+      if [ ${#PATCH_FILES[@]} -eq 0 ]; then
+        echo "No frontend patches found for: ${DATA_ARRAY[*]}"
+        continue
+      fi
+      log_cmd rm -f "${PATCH_FILES[@]}"
+      rm -f "${PATCH_FILES[@]}"
+      # A plain install leaves the patched files in node_modules.
+      rsh_bun install --frozen-lockfile --force
       ;;
     "frontend:schema")
       # Runs on the host, which needs DDEV: the make target runs the download in DDEV itself.
