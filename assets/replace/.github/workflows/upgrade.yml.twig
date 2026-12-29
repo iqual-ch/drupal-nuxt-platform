@@ -15,19 +15,19 @@ on:
       require:
         required: false
         type: string
-        description: "Composer require a module or list of modules."
+        description: "Composer require a module."
       remove:
         required: false
         type: string
-        description: "Composer remove a module or list of modules."
+        description: "Composer remove a module."
       enable:
         required: false
         type: string
-        description: "Enable a module or list of modules with Drush."
+        description: "Enable a module or a comma-separated list of modules with Drush."
       uninstall:
         required: false
         type: string
-        description: "Uninstall a module or list of modules with Drush."
+        description: "Uninstall a module or a comma-separated list of modules with Drush."
       payload:
         required: false
         type: string
@@ -55,30 +55,33 @@ jobs:
 
     - name: Generate Input
       shell: bash
+      env:
+        PAYLOAD: ${{ github.event.inputs.payload }}
+        REQUIRE: ${{ github.event.inputs.require }}
+        REMOVE: ${{ github.event.inputs.remove }}
+        ENABLE: ${{ github.event.inputs.enable }}
+        UNINSTALL: ${{ github.event.inputs.uninstall }}
       run: |
         set -eo pipefail
 
-        if [[ -z '${{ github.event.inputs.payload }}' ]]; then
-          PAYLOAD_ARRAY=()
-          if [[ -n '${{ github.event.inputs.require }}' ]]; then
-            PAYLOAD_ARRAY+=("{\"action\": \"require\", \"data\": \"${{ github.event.inputs.require }}\"}")
-          fi
-          if [[ -n '${{ github.event.inputs.remove }}' ]]; then
-            PAYLOAD_ARRAY+=("{\"action\": \"remove\", \"data\": \"${{ github.event.inputs.remove }}\"}")
-          fi
-          if [[ -n '${{ github.event.inputs.enable }}' ]]; then
-            PAYLOAD_ARRAY+=("{\"action\": \"pm:enable\", \"data\": \"${{ github.event.inputs.enable }}\"}")
-            PAYLOAD_ARRAY+=("{\"action\": \"config:export\"}")
-          fi
-          if [[ -n '${{ github.event.inputs.uninstall }}' ]]; then
-            PAYLOAD_ARRAY+=("{\"action\": \"pm:uninstall\", \"data\": \"${{ github.event.inputs.uninstall }}\"}")
-            PAYLOAD_ARRAY+=("{\"action\": \"config:export\"}")
-          fi
-          JSON_INPUT=$(echo ${PAYLOAD_ARRAY[@]} | jq -s '{"operations": . }' | jq -cr)
-          echo "JSON_INPUT=$JSON_INPUT" >> $GITHUB_ENV
-        else
-          echo "JSON_INPUT=${{ github.event.inputs.payload }}" >> $GITHUB_ENV
+        if [[ -z "$PAYLOAD" ]]; then
+          PAYLOAD=$(jq -n --arg require "$REQUIRE" --arg remove "$REMOVE" --arg enable "$ENABLE" --arg uninstall "$UNINSTALL" '
+            # Not split: "vendor/package:1.1.2 as 1.2" is one argument.
+            def op($action; $input): select($input != "") | {action: $action, data: ($input | gsub("\""; "") | gsub("\\s+"; " "))};
+            {operations: [op("require"; $require), op("remove"; $remove), op("pm:enable"; $enable), op("pm:uninstall"; $uninstall)]}')
         fi
+
+        compact() {
+          jq -cs 'if length == 1 and (.[0].operations | type) == "array" then .[0] else error("expected one JSON object with an \"operations\" array") end'
+        }
+
+        # A payload may be escaped for a double-quoted bash string, which is never valid JSON.
+        if ! JSON_INPUT=$(compact <<< "$PAYLOAD" 2>/dev/null) &&
+          ! JSON_INPUT=$(sed -z 's/\\\([$`"\\]\)/\1/g' <<< "$PAYLOAD" | compact); then
+          echo "::error::The payload is not a valid JSON object with an \"operations\" array."
+          exit 1
+        fi
+        echo "JSON_INPUT=$JSON_INPUT" >> "$GITHUB_ENV"
 
     - name: Validate JSON Input
       shell: bash

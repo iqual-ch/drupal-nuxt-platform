@@ -63,11 +63,30 @@ Notable variables:
 
 ## Upgrade payloads
 
-`make upgrade` and the `upgrade.yml` workflow run a JSON payload (`{"operations": [{"action": …}, …]}`) with [`upgrader.sh`](./assets/replace/.github/actions/upgrade/upgrader.sh); its `case` statement lists the actions.
+`make upgrade` and the `upgrade.yml` workflow run a JSON payload with [`upgrader.sh`](./assets/replace/.github/actions/upgrade/upgrader.sh), which lists the supported actions at the top. This one updates only the ICMS packages of both stacks to one patch release:
 
-A payload that changes Drupal's GraphQL schema (updated packages, `updatedb`) has to leave `frontend/schema.graphql` up to date, or the "Build Drupal" check of `testing.yml` fails on the stale schema:
+```json
+{
+  "operations": [
+    {"action": "icms:update", "data": "1.7.4"},
+    {"action": "commit", "data": "Update ICMS to 1.7.4"}
+  ]
+}
+```
+
+* **Operations** have an `action` and, depending on it, `data` (one value or an array), `key` and `options` (an array with one argument per element, or a one-line string that is split on whitespace).
+* **Guards** skip an operation unless they match: `match` (package in `composer.json`), `matchLock` (package in `composer.lock`), `matchName` (project name), `matchExtension` (extension in the exported config). Each has an `…Inverse` counterpart.
+* **Validation:** a malformed payload or an unsupported action, even behind a guard, fails the run before the first operation. An operation that fails stops the run, except `phpcbf` and `commit`.
+* **`patch-*`** actions fail without `szeidler/composer-patches-cli`. Only `patch-remove-all` warns and continues, so that one payload can remove all patches of a package across the fleet.
+* **`icms:update`** runs `make update-icms VERSION=X.Y.Z`: all ICMS packages move to exactly that release, others only as far as it requires, followed by the database updates, the config export and the GraphQL schema. Only patch releases of the installed minor are supported so far: another minor or major needs `make update`, a release candidate `make update STABILITY=rc`. Those and a downgrade of `iqual/icms_core` fail the run before anything is changed.
+* **`updatedb`** and **`pm:enable`** run through `ddev drush-en`, like the database updates of `make update`.
+* **The workflow** takes the payload as raw JSON. JSON escaped for a double-quoted bash string works too. Its `require`, `remove`, `enable` and `uninstall` inputs each run exactly that operation, with the input as one argument (e.g. `vendor/package:1.1.2 as 1.2`). Several packages need a payload with a `data` array.
+
+A payload without `icms:update` that changes Drupal's GraphQL schema (updated packages, `updatedb`) has to leave `frontend/schema.graphql` up to date, or the "Build Drupal" check of `testing.yml` fails on the stale schema:
 
 * `bun:update` after `updatedb` downloads the schema in its install, as `make update` does: the updated documents are validated against the updated schema.
 * A payload without `bun:update` needs `{"action": "frontend:schema"}` after `updatedb` and before `commit`. It runs `make frontend-schema` on the host.
 
-Both stop the run when a frontend GraphQL document no longer validates against the new schema. `make upgrade` runs a copy of `upgrader.sh` taken before the payload's Composer steps, so a project needs a platform version with these actions when the run starts: an older script logs "Unsupported action: frontend:schema", skips it and still commits. For such projects, update the platform first (`make update` or a separate run) or regenerate the schema in a follow-up run.
+Both stop the run when a frontend GraphQL document no longer validates against the new schema.
+
+A run uses the `upgrader.sh` that was in the project when it started: a new action is usable from the first run that starts on the platform version that ships it.

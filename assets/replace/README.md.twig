@@ -45,6 +45,7 @@ make code
    * `make drupal`: Build & deploy Drupal backend locally. Runs daemonized.
    * `make frontend`: Build & deploy the frontend application. Runs in foreground.
 * `make update`: Update the project (Composer, Drupal database & config, Bun, GraphQL schema in `frontend/schema.graphql`).
+* `make update-icms VERSION=X.Y.Z`: Update only the ICMS packages of both stacks to a patch release of the installed ICMS minor. Another minor or major needs `make update`, a release candidate `make update STABILITY=rc`.
 * `make test`: Run project tests (PHPUnit, Vitest, …).
 * `make lint`: Lint the project (PHPCS, PHPStan, Prettier, …).
 * `make beauty`: Beautify & fix code in project.

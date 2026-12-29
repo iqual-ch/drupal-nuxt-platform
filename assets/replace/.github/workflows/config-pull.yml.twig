@@ -62,11 +62,13 @@ jobs:
 
     - name: Pull config from ${{ github.event.inputs.environment || 'SPOT' }}
       shell: bash
+      env:
+        ENVIRONMENT: ${{ github.event.inputs.environment }}
       run: |
-        if [[ -n '${{ github.event.inputs.environment }}' ]]; then
+        if [[ -n "$ENVIRONMENT" ]]; then
           echo "Validating environment input variable."
-          [[ '${{ github.event.inputs.environment }}' =~ ^[a-z0-9\-]{3,25}$ ]] || exit 1
-          drush config:pull "@${{ github.event.inputs.environment }}" @self
+          [[ "$ENVIRONMENT" =~ ^[a-z0-9\-]{3,25}$ ]] || exit 1
+          drush config:pull "@$ENVIRONMENT" @self
         else
           drush config:pull @spot @self
         fi

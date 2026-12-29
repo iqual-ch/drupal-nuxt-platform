@@ -13,6 +13,36 @@
 
 set -eo pipefail
 
+SUPPORTED_ACTIONS=(
+  remove
+  require
+  update
+  bump
+  bun:update
+  frontend:schema
+  icms:update
+  config
+  rector
+  phpcbf
+  updatedb
+  cache:rebuild
+  pm:enable
+  pm:uninstall
+  theme:enable
+  theme:uninstall
+  config:export
+  config:set
+  project:scaffold
+  drupal:scaffold
+  patch-add
+  patch-remove
+  patch-remove-all
+  patch-remote-to-local
+  patch-migrate-config
+  commit
+  reboot
+)
+
 JSON_INPUT=${JSON_INPUT}
 
 # Accept STDIN for pipe input.
@@ -39,6 +69,25 @@ fi
 if ! jq -e . >/dev/null 2>&1 <<<"$JSON_INPUT"; then
   echo "Failed to parse JSON_INPUT. Aborting."
   jq -e . >/dev/null <<<"$JSON_INPUT"
+  exit 1
+fi
+
+PAYLOAD_ERRORS=$(jq -r --arg supported "${SUPPORTED_ACTIONS[*]}" '
+  ($supported | split(" ")) as $actions
+  | if (type != "object") or (.operations | type != "array") then
+      "The payload is not an object with an \"operations\" array."
+    else
+      .operations | to_entries[] | "Operation \(.key + 1)" as $operation | .value
+      | if type != "object" then "\($operation) is not an object."
+        elif (.action | type) != "string" then "\($operation) has no \"action\" string."
+        elif (.action | IN($actions[]) | not) then "\($operation) has an unsupported action: \(.action)"
+        else empty end
+    end
+' <<<"$JSON_INPUT")
+if [[ -n "$PAYLOAD_ERRORS" ]]; then
+  echo "Invalid payload, no operation was run:"
+  echo "${PAYLOAD_ERRORS}"
+  echo "Supported actions: ${SUPPORTED_ACTIONS[*]}"
   exit 1
 fi
 
@@ -87,6 +136,23 @@ function rsh {
   fi
 }
 
+# "drush-en" is a DDEV command that keeps translations out of the base config.
+function rsh_drush_en {
+  if [[ "$RSH" == "ddev" ]]; then
+    log_cmd ddev drush-en "$@"
+    ddev drush-en "$@"
+  else
+    rsh drush "$@"
+  fi
+}
+
+function require_patches_cli {
+  if ! grep -q "szeidler/composer-patches-cli" "$COMPOSER_JSON_FILE"; then
+    echo "The action \"${ACTION}\" needs the \"szeidler/composer-patches-cli\" package, which is not in ${COMPOSER_JSON_FILE}. Aborting."
+    exit 1
+  fi
+}
+
 # Check if the the string is a key in the composer requirements.
 function package_required {
   MATCH_VALUE=$1
@@ -97,7 +163,7 @@ function package_required {
 # Check if the string is an installed package (composer.lock).
 function package_installed {
   PACKAGE_VALUE=$1
-  RESULT=$(jq -r ".packages[] | select(.name==\"${PACKAGE_VALUE}\")" "${COMPOSER_JSON_FILE/.json/.lock}")
+  RESULT=$(jq -r "(.packages + .[\"packages-dev\"])[] | select(.name==\"${PACKAGE_VALUE}\")" "${COMPOSER_JSON_FILE/.json/.lock}")
   [ -n "${RESULT}" ]
 }
 
@@ -201,7 +267,9 @@ for operation in "${OPERATIONS[@]}"; do
 
   # Parse OPTIONS into an array to preserve arguments with spaces
   OPTIONS_STRING=$(echo "${operation}" | jq -r '.options // ""')
-  if [[ -n "${OPTIONS_STRING}" ]]; then
+  if echo "${operation}" | jq -e '.options | type == "array"' > /dev/null; then
+    readarray -t OPTIONS_ARRAY < <(echo "${operation}" | jq -r '.options[]')
+  elif [[ -n "${OPTIONS_STRING}" ]]; then
     read -ra OPTIONS_ARRAY <<< "$OPTIONS_STRING"
   else
     OPTIONS_ARRAY=()
@@ -253,6 +321,15 @@ for operation in "${OPERATIONS[@]}"; do
       echo "make frontend-schema"
       make frontend-schema
       ;;
+    "icms:update")
+      # "make" puts the value into a shell command.
+      if [[ ${#DATA_ARRAY[@]} -ne 1 || ! "${DATA_ARRAY[0]}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+        echo "The action \"icms:update\" needs exactly one ICMS version as data (e.g. \"1.7.4\"). Aborting."
+        exit 1
+      fi
+      log_cmd make update-icms VERSION="${DATA_ARRAY[0]}" COMPOSER_FLAGS=-n DRUSH_FLAGS=-y
+      make update-icms VERSION="${DATA_ARRAY[0]}" COMPOSER_FLAGS=-n DRUSH_FLAGS=-y
+      ;;
     "config")
       if [[ "${KEY}" =~ "extra."* ]] || [[ "${KEY}" =~ "repositories."* ]]; then
         # For complex configs, use JSON format to preserve structure
@@ -288,13 +365,13 @@ for operation in "${OPERATIONS[@]}"; do
       RSH_ROOT="${RSH_ROOT}/${APP_ROOT}" rsh phpcbf "${OPTIONS_ARRAY[@]}" "${DATA_ARRAY[@]}" || true
       ;;
     "updatedb")
-      rsh drush updatedb "${OPTIONS_ARRAY[@]}" -y
+      rsh_drush_en updatedb "${OPTIONS_ARRAY[@]}" -y
       ;;
     "cache:rebuild")
       rsh drush cache:rebuild
       ;;
     "pm:enable")
-      rsh drush pm:enable "${OPTIONS_ARRAY[@]}" -y "${DATA_ARRAY[@]}"
+      rsh_drush_en pm:enable "${OPTIONS_ARRAY[@]}" -y "${DATA_ARRAY[@]}"
       ;;
     "pm:uninstall")
       rsh drush pm:uninstall "${OPTIONS_ARRAY[@]}" -y "${DATA_ARRAY[@]}"
@@ -321,20 +398,14 @@ for operation in "${OPERATIONS[@]}"; do
       rsh composer drupal:scaffold -n "${OPTIONS_ARRAY[@]}" -d "${APP_ROOT}"
       ;;
     "patch-add")
-      if grep -q "szeidler/composer-patches-cli" "$COMPOSER_JSON_FILE"; then
-        # DATA_ARRAY is already properly populated from JSON parsing above
-        rsh composer patch-add "${OPTIONS_ARRAY[@]}" -n "${DATA_ARRAY[@]}" -d "${APP_ROOT}"
-      else
-        echo "Warning: missing \"szeidler/composer-patches-cli\" package for patch CLI."
-      fi
+      require_patches_cli
+      # DATA_ARRAY is already properly populated from JSON parsing above
+      rsh composer patch-add "${OPTIONS_ARRAY[@]}" -n "${DATA_ARRAY[@]}" -d "${APP_ROOT}"
       ;;
     "patch-remove")
-      if grep -q "szeidler/composer-patches-cli" "$COMPOSER_JSON_FILE"; then
-        # DATA_ARRAY is already properly populated from JSON parsing above
-        rsh composer patch-remove "${OPTIONS_ARRAY[@]}" -n "${DATA_ARRAY[@]}" -d "${APP_ROOT}"
-      else
-        echo "Warning: missing \"szeidler/composer-patches-cli\" package for patch CLI."
-      fi
+      require_patches_cli
+      # DATA_ARRAY is already properly populated from JSON parsing above
+      rsh composer patch-remove "${OPTIONS_ARRAY[@]}" -n "${DATA_ARRAY[@]}" -d "${APP_ROOT}"
       ;;
     "patch-remove-all")
       if grep -q "szeidler/composer-patches-cli" "$COMPOSER_JSON_FILE"; then
@@ -357,18 +428,12 @@ for operation in "${OPERATIONS[@]}"; do
       fi
       ;;
     "patch-remote-to-local")
-      if grep -q "szeidler/composer-patches-cli" "$COMPOSER_JSON_FILE"; then
-        rsh composer patch-remote-to-local "${OPTIONS_ARRAY[@]}" -n "${DATA_ARRAY[@]}" -d "${APP_ROOT}"
-      else
-        echo "Warning: missing \"szeidler/composer-patches-cli\" package for patch CLI."
-      fi
+      require_patches_cli
+      rsh composer patch-remote-to-local "${OPTIONS_ARRAY[@]}" -n "${DATA_ARRAY[@]}" -d "${APP_ROOT}"
       ;;
     "patch-migrate-config")
-      if grep -q "szeidler/composer-patches-cli" "$COMPOSER_JSON_FILE"; then
-        rsh composer patch-migrate-config "${OPTIONS_ARRAY[@]}" -n -d "${APP_ROOT}"
-      else
-        echo "Warning: missing \"szeidler/composer-patches-cli\" package for patch CLI."
-      fi
+      require_patches_cli
+      rsh composer patch-migrate-config "${OPTIONS_ARRAY[@]}" -n -d "${APP_ROOT}"
       ;;
     "commit")
       # For commit, DATA contains the commit message which should be a single string
@@ -378,11 +443,12 @@ for operation in "${OPERATIONS[@]}"; do
       git add . && git commit "${OPTIONS_ARRAY[@]}" -m "${COMMIT_MSG}" || true
       ;;
     "reboot")
-      echo "make deploy-local COMPOSE_FLAGS=-d"
-      make deploy-local COMPOSE_FLAGS=-d
+      echo "ddev restart"
+      ddev restart
       ;;
     *)
       echo "Unsupported action: ${ACTION}"
+      exit 1
       ;;
   esac
 

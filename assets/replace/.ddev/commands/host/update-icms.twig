@@ -1,0 +1,97 @@
+{% if not monorepo %}
+{% verbatim -%}
+#!/bin/bash
+
+## Description: Update only the ICMS packages of both stacks to a patch release of the installed ICMS minor.
+## Usage: update-icms <version>
+## Example: "ddev update-icms 1.7.4"
+
+set -e -u -o pipefail
+
+cd "$DDEV_APPROOT"
+
+MSG_ERROR="\033[41m[ error ]\033[0m"
+MSG_SUCCESS="\033[42m[ success ]\033[0m"
+MSG_INFO="\033[44m[ info ]\033[0m"
+
+fail() {
+  echo -e " $MSG_ERROR $1"
+  exit 1
+}
+
+# The flags and the package lists are split into words on purpose.
+# shellcheck disable=SC2086
+update_icms_patch() {
+  COMPOSER_FLAGS="${COMPOSER_FLAGS:-}"
+  DRUSH_FLAGS="${DRUSH_FLAGS:-}"
+
+  # Transitive packages are named too: their dependents' constraints would accept
+  # a newer patch release than VERSION.
+  MINOR="${VERSION%.*}."
+  DRUPAL_PACKAGES=""
+  while read -r NAME LOCKED_VERSION _; do
+    if [[ "$LOCKED_VERSION" == "$MINOR"[0-9]* ]]; then
+      DRUPAL_PACKAGES="$DRUPAL_PACKAGES $NAME:$VERSION"
+    fi
+  done <<< "$LOCKED"
+
+  # shellcheck disable=SC2016
+  FILTER='.dependencies + .devDependencies | to_entries[] | select((.key | startswith("@iqual/")) and (.value | startswith("workspace:") | not)) | .key + "@" + $version'
+  FRONTEND_PACKAGES=$(ddev exec --dir /var/www/html/frontend "jq -r --arg version $VERSION '$FILTER' package.json" | tr -d '\r')
+  if [ -z "$FRONTEND_PACKAGES" ]; then
+    fail "No @iqual packages found in frontend/package.json."
+  fi
+
+  echo -e " $MSG_INFO Updating the Drupal ICMS packages from $CURRENT to $VERSION"
+  ddev composer update $COMPOSER_FLAGS --with-all-dependencies --minimal-changes $DRUPAL_PACKAGES
+  ddev composer bump "iqual/icms_*"
+  ddev drush cr
+  make drupal-updb DRUSH_FLAGS="$DRUSH_FLAGS"
+  ddev drush cex $DRUSH_FLAGS
+  ddev drush cr
+
+  echo -e " $MSG_INFO Updating the frontend ICMS packages to $VERSION"
+  ddev exec --dir /var/www/html/frontend env NUXT_GRAPHQL_DOWNLOAD_SCHEMA=true bun update $FRONTEND_PACKAGES
+  make frontend-build
+  echo -e " $MSG_SUCCESS ICMS is updated to $VERSION"
+}
+
+main() {
+  VERSION="${1:-}"
+  VERSION_FORMAT='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'
+  if [[ $# -ne 1 || ! "$VERSION" =~ $VERSION_FORMAT ]]; then
+    fail "Set one exact ICMS release, e.g. \"make update-icms VERSION=1.7.4\"."
+  fi
+
+  LOCKED=$(ddev composer show --locked "iqual/*" | tr -d '\r')
+  CURRENT=$(awk '$1 == "iqual/icms_core" { print $2 }' <<< "$LOCKED")
+  if [[ ! "$CURRENT" =~ $VERSION_FORMAT ]]; then
+    fail "Cannot update to ICMS $VERSION: the installed iqual/icms_core (${CURRENT:-none}) is not a release. Require a release with Composer first."
+  fi
+
+  # The suffix is cut off because "sort -V" puts a release before its candidates.
+  CURRENT_RELEASE="${CURRENT%%-*}"
+  if ! printf '%s\n' "$CURRENT_RELEASE" "$VERSION" | sort -V -C; then
+    fail "ICMS $CURRENT is installed, refusing to downgrade to $VERSION."
+  fi
+
+  case "$VERSION" in
+    *-*)
+      fail "The update from ICMS $CURRENT to the pre-release $VERSION is not yet supported. Use \"make update STABILITY=rc\" instead."
+      ;;
+    "${CURRENT_RELEASE%.*}".*)
+      update_icms_patch
+      ;;
+    "${CURRENT_RELEASE%%.*}".*)
+      fail "The minor update from ICMS $CURRENT to $VERSION is not yet supported. Use \"make update\" instead."
+      ;;
+    *)
+      fail "The major update from ICMS $CURRENT to $VERSION is not yet supported. Use \"make update\" instead."
+      ;;
+  esac
+}
+
+# The Composer update can rewrite this file while it runs: bash has read all of it here.
+main "$@"; exit
+{% endverbatim -%}
+{% endif %}
