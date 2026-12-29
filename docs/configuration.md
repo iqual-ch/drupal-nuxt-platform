@@ -25,7 +25,7 @@ ddev composer project:init      # re-ask all questions, then apply
 | `runtime.db_version` | yes* | `10.11` | MariaDB version (DDEV, Upsun). |
 | `runtime.node_version` | no | `22` | Node.js version of the Upsun frontend app. |
 | `runtime.memcached` | no | `true` | Enables the local memcached service. |
-| `runtime.php_memory_limit` | no | `512M` | Local PHP memory limit. |
+| `runtime.php_memory_limit` | no | `512M` | Local PHP memory limit (Upsun: `variables.php` in `.platform/applications.yaml`). |
 | `runtime.php_upload_limit` | no | `100M` | Local PHP upload/post size limit. |
 | `workflows.update` | no | `true` | Ship the `update.yml` GitHub workflow (composer + bun updates as PR). |
 | `workflows.upgrade` | no | `true` | Ship the `upgrade.yml` GitHub workflow (payload-driven upgrade operations as PR). |
@@ -51,7 +51,7 @@ ddev composer project:init      # re-ask all questions, then apply
 | Mode | Directory | Behavior |
 | --- | --- | --- |
 | `add` | [`assets/add`](../assets/add) | Created only if missing — client-owned afterwards (e.g. `.platform/routes.yaml`, per-environment `settings.*.php`, `frontend/vitest.config.mts` — the project's wrapper around the shared ICMS Vitest config from `@iqual/nuxt-icms-dev`, where product specs are excluded or project specs added). |
-| `replace` | [`assets/replace`](../assets/replace) | Fully managed, overwritten on every scaffold run (e.g. `Makefile`, `.ddev/config.yaml`, `.platform/config.vcl`, the Platform.sh hook scripts `drupal/scripts/*.sh`, CI workflows, `README.md`, `AGENTS.md`, `CLAUDE.md`). A template that renders empty (disabled feature flag) deletes the file. |
+| `replace` | [`assets/replace`](../assets/replace) | Fully managed, overwritten on every scaffold run (e.g. `Makefile`, `.ddev/config.yaml`, `.platform/config.vcl`, the Upsun PHP settings `drupal/php.ini`, the Platform.sh hook scripts `drupal/scripts/*.sh`, CI workflows, `README.md`, `AGENTS.md`, `CLAUDE.md`). A template that renders empty (disabled feature flag) deletes the file. |
 | `merge` | [`assets/merge`](../assets/merge) | Structurally merged, preserving local additions and comments (root/`drupal/`/`frontend/` `.gitignore`, `.gitattributes`, `.platform/applications.yaml`, `.platform/services.yaml`, `.claude/settings.json`, VRT config). |
 
 ## Overriding files per project
