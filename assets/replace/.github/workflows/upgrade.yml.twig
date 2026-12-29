@@ -23,11 +23,11 @@ on:
       enable:
         required: false
         type: string
-        description: "Enable a module or a comma-separated list of modules with Drush."
+        description: "Enable a module or a comma-separated list of modules with Drush, then export the config and update the GraphQL schema."
       uninstall:
         required: false
         type: string
-        description: "Uninstall a module or a comma-separated list of modules with Drush."
+        description: "Uninstall a module or a comma-separated list of modules with Drush, then export the config and update the GraphQL schema."
       payload:
         required: false
         type: string
@@ -68,7 +68,8 @@ jobs:
           PAYLOAD=$(jq -n --arg require "$REQUIRE" --arg remove "$REMOVE" --arg enable "$ENABLE" --arg uninstall "$UNINSTALL" '
             # Not split: "vendor/package:1.1.2 as 1.2" is one argument.
             def op($action; $input): select($input != "") | {action: $action, data: ($input | gsub("\""; "") | gsub("\\s+"; " "))};
-            {operations: [op("require"; $require), op("remove"; $remove), op("pm:enable"; $enable), op("pm:uninstall"; $uninstall)]}')
+            {operations: [op("require"; $require), op("remove"; $remove), op("pm:enable"; $enable), op("pm:uninstall"; $uninstall),
+              (select($enable + $uninstall != "") | {action: "config:export"}, {action: "frontend:schema"})]}')
         fi
 
         compact() {

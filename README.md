@@ -80,7 +80,7 @@ Notable variables:
 * **`patch-*`** actions fail without `szeidler/composer-patches-cli`. Only `patch-remove-all` warns and continues, so that one payload can remove all patches of a package across the fleet.
 * **`icms:update`** runs `make update-icms VERSION=X.Y.Z`: all ICMS packages move to exactly that release, others only as far as it requires, followed by the database updates, the config export and the GraphQL schema. Only patch releases of the installed minor are supported so far: another minor or major needs `make update`, a release candidate `make update STABILITY=rc`. Those and a downgrade of `iqual/icms_core` fail the run before anything is changed.
 * **`updatedb`** and **`pm:enable`** run through `ddev drush-en`, like the database updates of `make update`.
-* **The workflow** takes the payload as raw JSON. JSON escaped for a double-quoted bash string works too. Its `require`, `remove`, `enable` and `uninstall` inputs each run exactly that operation, with the input as one argument (e.g. `vendor/package:1.1.2 as 1.2`). Several packages need a payload with a `data` array.
+* **The workflow** takes the payload as raw JSON. JSON escaped for a double-quoted bash string works too. Its `require`, `remove`, `enable` and `uninstall` inputs each run that operation, with the input as one argument (e.g. `vendor/package:1.1.2 as 1.2`). After `enable` and `uninstall`, `config:export` and `frontend:schema` follow; a payload runs exactly as given. Several packages need a payload with a `data` array.
 
 A payload without `icms:update` that changes Drupal's GraphQL schema (updated packages, `updatedb`) has to leave `frontend/schema.graphql` up to date, or the "Build Drupal" check of `testing.yml` fails on the stale schema:
 
